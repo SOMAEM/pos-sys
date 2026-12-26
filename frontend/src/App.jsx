@@ -1,0 +1,39 @@
+import './App.css'
+import { AuthProvider } from './context/AuthContext'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { SignIn } from './pages/auth/SignIn';
+import {SignUp} from './pages/auth/SignUp';
+import { Dashboard } from './pages/dashboard/Dashboard';
+import ProtectedRoute from './components/protectedRoute';
+import AdminLayout from './components/Layout/AdminLayout';
+import CategoryIndex from './pages/categories/CategoriesIndex';
+import ProductIndex from './pages/products/productIndex';
+function App() {
+  return (
+    <AuthProvider>
+  <BrowserRouter>
+    <Routes>
+      <Route path="/signin" element={<SignIn />} />
+      <Route path="/signup" element={<SignUp />} />
+
+      {/* <Route index element={<Dashboard />} />
+       <Route index element={<ProtectedRoute />} /> */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AdminLayout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="categories" element={<CategoryIndex />} />
+          <Route path="products" element={<ProductIndex />} />
+          
+          <Route element={<ProtectedRoute role="admin" />}>
+            {/* <Route path="reports" element={<Reports />} /> */}
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </BrowserRouter>
+</AuthProvider>
+  )
+}
+
+export default App
