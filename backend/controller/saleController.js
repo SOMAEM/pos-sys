@@ -1,11 +1,17 @@
 const Sale = require("../model/Sale");
 const Customer = require('../model/Customer')
 const Product = require('../model/Product')
+const getNextSequence = require('../utils/counter');
 
 //get all sale
 const getAllSales = async (req, res) => {
   try {
-    const sales = await Sale.find();
+    const filter = req.user.role === 'admin' ? {} : { user: req.user._id };
+    const sales = await Sale.find(filter)
+      .sort({ createdAt: -1 })
+      .populate('user', 'username')
+      .populate('customer', 'name phone')
+      .populate('items.product', 'name code');
 
     return res.status(200).json({
       status: "success",
@@ -134,6 +140,7 @@ const createSale = async (req, res) => {
 
     // 9. Populate details for response
     const populatedSale = await Sale.findById(sale._id)
+      .populate("user", "username")
       .populate("customer", "name phone")
       .populate("items.product", "name code");
 

@@ -64,6 +64,19 @@ export function AuthProvider({ children }) {
     return res.data.data.user;
   };
 
+  const signinWithToken = async (token) => {
+    localStorage.setItem('token', token);
+
+    try {
+      const res = await api.get('/auth/me');
+      setUser(res.data.data.user);
+      return res.data.data.user;
+    } catch (error) {
+      localStorage.removeItem('token');
+      throw error;
+    }
+  };
+
   // 4. Sign up a new cashier and save the token
   const signup = async (username, email, password) => {
     // 4.1 Send the new account to the backend
@@ -85,7 +98,7 @@ export function AuthProvider({ children }) {
 
   // 6. Share the values with every child component
   return (
-    <AuthContext.Provider value={{ user, loading, signin, signup, signout }}>
+    <AuthContext.Provider value={{ user, loading, signin, signinWithToken, signup, signout }}>
       {children}
     </AuthContext.Provider>
   );

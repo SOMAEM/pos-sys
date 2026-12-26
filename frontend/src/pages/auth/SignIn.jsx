@@ -2,11 +2,23 @@
 // PURPOSE: let a user sign in with email and password and save the token
 
 // 1. Load React helpers, routing, auth context, and the alert component
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { getErrorMessage } from '../../utils/errors.js';
 import ErrorModal from '../../components/ErrorModal.jsx';
+import api from '../../api/axios.js';
+
+const githubErrors = {
+  not_configured: 'GitHub sign-in is not configured on the server.',
+  invalid_state: 'GitHub sign-in could not be verified. Please try again.',
+  cancelled: 'GitHub sign-in was canceled.',
+  authentication_failed: 'GitHub sign-in failed. Please try again.',
+  verified_email_required: 'Your GitHub account needs a verified email address to sign in.',
+  account_conflict: 'This email is linked to a different GitHub account.',
+};
+
+const githubSigninUrl = `${(api.defaults.baseURL || '/api').replace(/\/+$/, '')}/auth/github`;
 
 // 2. The sign-in page
 export function SignIn() {
@@ -17,13 +29,39 @@ export function SignIn() {
   // 1.2 Error message and loading flag
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [githubSubmitting, setGithubSubmitting] = useState(false);
 
   // 2. Read the auth helpers
-  const { user, loading, signin } = useAuth();
+  const { user, loading, signin, signinWithToken } = useAuth();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const githubError = query.get('github_error');
+    const token = fragment.get('token');
+
+    if (!githubError && !token) return;
+
+    query.delete('github_error');
+    const cleanUrl = `${window.location.pathname}${query.size ? `?${query}` : ''}`;
+    window.history.replaceState(window.history.state, '', cleanUrl);
+
+    if (githubError) {
+      setError(githubErrors[githubError] || 'GitHub sign-in failed. Please try again.');
+    }
+
+    if (token) {
+      setGithubSubmitting(true);
+      signinWithToken(token)
+        .then(() => navigate('/', { replace: true }))
+        .catch((err) => setError(getErrorMessage(err, 'Could not complete GitHub sign-in.')))
+        .finally(() => setGithubSubmitting(false));
+    }
+  }, [navigate, signinWithToken]);
+
   // 3. While the saved token is checked, show a spinner
-  if (loading) {
+  if (loading || githubSubmitting) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <span className="loading loading-spinner loading-lg"></span>
@@ -112,6 +150,10 @@ export function SignIn() {
             </button>
           </form>
 
+          <div className="divider">OR</div>
+          <a href={githubSigninUrl} className="btn btn-outline w-full">
+            Continue with GitHub
+          </a>
 
           {/* 6.4 Link to create a cashier account */}
           <p className="mt-4 text-center text-sm text-base-content/60">

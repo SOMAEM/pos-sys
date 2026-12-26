@@ -1,5 +1,22 @@
 # React + Vite
 
+## GitHub sign-in
+
+Create a GitHub OAuth App and set its **Authorization callback URL** to:
+
+`http://localhost:3000/api/auth/github/callback`
+
+Add the app's client ID and secret to `backend/.env`, along with:
+
+```env
+GITHUB_CLIENT_ID=your-github-client-id
+GITHUB_CLIENT_SECRET=your-github-client-secret
+GITHUB_CALLBACK_URL=http://localhost:3000/api/auth/github/callback
+FRONTEND_URL=http://localhost:5173
+```
+
+Use the deployed backend callback URL and frontend URL in production. New GitHub accounts are created with the cashier role; sign-in requires a verified GitHub email.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

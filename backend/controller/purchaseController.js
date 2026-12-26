@@ -2,6 +2,7 @@ const Purchase = require('../model/Purchase');
 const Supplier = require('../model/Supplier');
 const Product = require('../model/Product');
 const User = require('../model/User');
+const getNextSequence = require('../utils/counter');
 // 3. Get all purchases
 const getAllPurchases = async (req, res) => {
   try {

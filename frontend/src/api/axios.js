@@ -16,7 +16,7 @@ api.interceptors.request.use((config) => {
 
   // 3.2 Add the standard Authorization header
   if (token) {
-    config.headers.Authorization = ` Bearer ${token} `;
+    config.headers.Authorization = `Bearer ${token}`;
   }
 
   // 3.3 Continue the request
