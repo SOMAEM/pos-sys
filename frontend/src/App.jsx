@@ -14,6 +14,8 @@ import SaleDetail from './pages/sales/SaleDetail';
 import SupplierIndex from './pages/suppliers/SupplierIndex';
 import PurchaseIndex from './pages/purchases/PurchaseIndex';
 import PurchaseCreate from './pages/purchases/PurchaseCreate';
+import ReportsIndex from './pages/reports/ReportsIndex';
+import InventoryIndex from './pages/inventory/InventoryIndex';
 function App() {
   return (
     <AuthProvider>
@@ -34,10 +36,11 @@ function App() {
           <Route path="sales" element={<SaleIndex />} />
           
           <Route element={<ProtectedRoute role="admin" />}>
+            <Route path="inventory" element={<InventoryIndex />} />
             <Route path="suppliers" element={<SupplierIndex />} />
             <Route path="purchases" element={<PurchaseIndex />} />
             <Route path="purchases/new" element={<PurchaseCreate />} />
-            {/* <Route path="reports" element={<Reports />} /> */}
+            <Route path="reports" element={<ReportsIndex />} />
           </Route>
         </Route>
       </Route>

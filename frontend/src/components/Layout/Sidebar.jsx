@@ -19,6 +19,7 @@ export default function Sidebar({ onNavigate }) {
   ];
 
   if (user?.role === 'admin') {
+    links.push({ to: '/inventory', label: 'Inventory' });
     links.push({ to: '/suppliers', label: 'Suppliers' });
     links.push({ to: '/purchases', label: 'Purchases' });
     links.push({ to: '/reports', label: 'Reports' });
