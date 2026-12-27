@@ -6,9 +6,12 @@ const getNextSequence = require('../utils/counter');
 // 3. Get all purchases
 const getAllPurchases = async (req, res) => {
   try {
-
-    // 3. Find purchases
+    // 3. Find purchases and populate display fields
     const purchases = await Purchase.find()
+      .sort({ createdAt: -1 })
+      .populate('user', 'username email')
+      .populate('supplier', 'businessName name phone')
+      .populate('items.product', 'name code');
       
     // 4. Send response
     res.status(200).json({
@@ -63,10 +66,11 @@ const createPurchase = async (req, res) => {
     let totalCost = 0;
 
     for (const item of items) {
-      if (!item.product || !item.quantity || item.quantity < 1) {
+      const quantity = Number(item.quantity);
+      if (!item.product || !Number.isInteger(quantity) || quantity < 1) {
         return res.status(400).json({
           status: 'fail',
-          message: 'Each item needs a valid product and quantity',
+          message: 'Each item needs a valid product and whole-number quantity',
         });
       }
 
@@ -80,12 +84,12 @@ const createPurchase = async (req, res) => {
 
       // 4.1 Buy at the cost price from the database, never from the client
       const unitPrice = product.costPrice;
-      const totalPrice = unitPrice * item.quantity;
+      const totalPrice = unitPrice * quantity;
 
       checkedItems.push({
         productDoc: product,
         product: product._id,
-        quantity: item.quantity,
+        quantity,
         unitPrice,
         totalPrice,
       });
@@ -94,19 +98,27 @@ const createPurchase = async (req, res) => {
     }
 
     // 5. Work out payment details
-    const paid = Number(paidAmount) || 0; //string
+    const paid = Number(paidAmount);
+    if (paidAmount !== undefined && paidAmount !== '' && (!Number.isFinite(paid) || paid < 0)) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Paid amount must be zero or more',
+      });
+    }
+
+    const finalPaid = Number.isFinite(paid) && paid > 0 ? paid : 0;
     let dueAmount = 0;
     let changeAmount = 0;
     let paymentStatus = 'paid';
 
-    if (paid >= totalCost) {
-      changeAmount = paid - totalCost; // 123.40,120
+    if (finalPaid >= totalCost) {
+      changeAmount = finalPaid - totalCost; // 123.40,120
       dueAmount = 0;
       paymentStatus = 'paid';
     } else {
       changeAmount = 0;
-      dueAmount = totalCost - paid;
-      paymentStatus = paid === 0 ? 'unpaid' : 'partial';
+      dueAmount = totalCost - finalPaid;
+      paymentStatus = finalPaid === 0 ? 'unpaid' : 'partial';
     }
 
     // 6. Get next atomic purchase invoice number
@@ -132,7 +144,7 @@ const createPurchase = async (req, res) => {
         totalPrice: item.totalPrice,
       })),
       totalCost,
-      paidAmount: paid,
+      paidAmount: finalPaid,
       dueAmount,
       changeAmount,
       paymentStatus,

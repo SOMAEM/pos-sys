@@ -77,6 +77,8 @@ teach-project/
   - `/sales/:id`
 - Admin-only routes:
   - `/suppliers`
+  - `/purchases`
+  - `/purchases/new`
 
 Authentication state is managed by `frontend/src/context/AuthContext.jsx`. It restores the current user from the JWT stored in `localStorage`, and exposes sign-in, sign-up, sign-out, and GitHub-token helpers.
 
