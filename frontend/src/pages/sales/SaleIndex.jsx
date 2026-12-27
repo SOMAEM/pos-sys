@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import api from '../../api/axios.js';
 import ErrorModal from '../../components/ErrorModal.jsx';
-import SuccessModal from '../../components/SuccessModal.jsx';
 import { formatDateTime, formatMoney } from '../../utils/format.js';
 import { getErrorMessage } from '../../utils/errors.js';
 
@@ -11,25 +11,27 @@ const paymentStatusClass = {
   unpaid: 'badge-error',
 };
 
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (character) => {
+    const entities = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    };
+    return entities[character];
+  });
+
 export default function SaleIndex() {
+  const location = useLocation();
   const [sales, setSales] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(true);
-  const [optionsLoading, setOptionsLoading] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [savingSale, setSavingSale] = useState(false);
-  const [saleForm, setSaleForm] = useState({
-    customer: '',
-    paidAmount: '',
-    items: [{ product: '', quantity: '1' }],
-  });
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -87,99 +89,102 @@ export default function SaleIndex() {
 
   const hasFilters = search || statusFilter || fromDate || toDate;
 
-  const openCreateSale = async () => {
-    setError('');
-    setSaleForm({
-      customer: '',
-      paidAmount: '',
-      items: [{ product: '', quantity: '1' }],
-    });
-    setCreateOpen(true);
-    setOptionsLoading(true);
-
-    try {
-      const [customerResponse, productResponse] = await Promise.all([
-        api.get('/customers'),
-        api.get('/products'),
-      ]);
-      setCustomers(customerResponse.data.data);
-      setProducts(productResponse.data.data.products);
-    } catch (err) {
-      setError(getErrorMessage(err, 'Could not load customers and products.'));
-    } finally {
-      setOptionsLoading(false);
-    }
-  };
-
-  const productById = useMemo(
-    () => new Map(products.map((product) => [product._id, product])),
-    [products]
-  );
-  const saleTotal = saleForm.items.reduce((total, item) => {
-    const product = productById.get(item.product);
-    return total + (product ? product.salePrice * Number(item.quantity || 0) : 0);
-  }, 0);
-
-  const updateSaleItem = (index, changes) => {
-    setSaleForm((current) => ({
-      ...current,
-      items: current.items.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, ...changes } : item
-      ),
-    }));
-  };
-
-  const handleCreateSale = async (event) => {
-    event.preventDefault();
-    setError('');
-    setSuccess('');
-
-    if (saleForm.items.some((item) => !item.product)) {
-      setError('Choose a product for every sale item.');
+  const printInvoice = (sale) => {
+    const printWindow = window.open('', '_blank', 'width=800,height=700');
+    if (!printWindow) {
+      setError('Allow pop-ups to print the invoice.');
       return;
     }
 
-    for (const item of saleForm.items) {
-      const product = productById.get(item.product);
-      const quantity = Number(item.quantity);
-      if (!Number.isInteger(quantity) || quantity < 1) {
-        setError('Item quantities must be whole numbers greater than zero.');
-        return;
-      }
-      if (!product || quantity > product.currentStock) {
-        setError(`Not enough stock available for ${product?.name || 'a selected product'}.`);
-        return;
-      }
-    }
+    const itemRows = sale.items
+      .map(
+        (item) => `
+          <tr>
+            <td>${escapeHtml(item.product?.name || 'Product no longer available')}</td>
+            <td>${escapeHtml(item.product?.code || '-')}</td>
+            <td class="number">${escapeHtml(item.quantity)}</td>
+            <td class="number">${escapeHtml(formatMoney(item.unitPrice))}</td>
+            <td class="number">${escapeHtml(formatMoney(item.totalPrice))}</td>
+          </tr>`
+      )
+      .join('');
 
-    const paidAmount = Number(saleForm.paidAmount);
-    if (!Number.isFinite(paidAmount) || paidAmount < 0) {
-      setError('Paid amount must be zero or more.');
-      return;
-    }
-    if (paidAmount < saleTotal && !saleForm.customer) {
-      setError('Select a customer when the sale has an unpaid balance.');
-      return;
-    }
-
-    setSavingSale(true);
-    try {
-      const response = await api.post('/sales', {
-        customer: saleForm.customer || undefined,
-        paidAmount,
-        items: saleForm.items.map(({ product, quantity }) => ({
-          product,
-          quantity: Number(quantity),
-        })),
-      });
-      setSales((current) => [response.data.data.sale, ...current]);
-      setCreateOpen(false);
-      setSuccess(`Sale ${response.data.data.sale.invoiceNumber} created.`);
-    } catch (err) {
-      setError(getErrorMessage(err, 'Could not create the sale.'));
-    } finally {
-      setSavingSale(false);
-    }
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <title>Invoice ${escapeHtml(sale.invoiceNumber)}</title>
+          <style>
+            body { color: #111; font: 14px Arial, sans-serif; margin: 32px auto; max-width: 800px; padding: 0 24px; }
+            h1, h2, p { margin: 0; }
+            h1 { font-size: 26px; }
+            .header, .details, .totals { display: flex; justify-content: space-between; gap: 24px; }
+            .header { border-bottom: 2px solid #222; padding-bottom: 16px; }
+            .details { padding: 20px 0; }
+            .muted { color: #555; }
+            .label { margin-bottom: 5px; font-size: 12px; text-transform: uppercase; }
+            table { border-collapse: collapse; margin: 8px 0 20px; width: 100%; }
+            th, td { border-bottom: 1px solid #ccc; padding: 9px 6px; text-align: left; }
+            th { background: #f2f2f2; }
+            .number { text-align: right; white-space: nowrap; }
+            .totals { margin-left: auto; max-width: 300px; }
+            .totals dl { margin: 0; width: 100%; }
+            .totals dl div { display: flex; justify-content: space-between; gap: 24px; padding: 4px 0; }
+            .grand-total { border-top: 1px solid #222; font-size: 16px; font-weight: bold; margin-top: 4px; padding-top: 8px !important; }
+            footer { border-top: 1px solid #ccc; color: #555; margin-top: 36px; padding-top: 12px; text-align: center; }
+            @media print { body { margin: 0 auto; padding: 0; } }
+          </style>
+        </head>
+        <body>
+          <header class="header">
+            <div>
+              <h1>Mart POS</h1>
+              <p class="muted">Sales invoice</p>
+            </div>
+            <div style="text-align: right">
+              <h2>${escapeHtml(sale.invoiceNumber)}</h2>
+              <p class="muted">${escapeHtml(formatDateTime(sale.createdAt))}</p>
+            </div>
+          </header>
+          <section class="details">
+            <div>
+              <p class="label muted">Billed to</p>
+              <p>${escapeHtml(sale.customer?.name || 'Walk-in customer')}</p>
+              <p class="muted">${escapeHtml(sale.customer?.phone || '')}</p>
+            </div>
+            <div style="text-align: right">
+              <p class="label muted">Cashier</p>
+              <p>${escapeHtml(sale.user?.username || '-')}</p>
+              <p class="muted">Payment: ${escapeHtml(sale.paymentStatus)}</p>
+            </div>
+          </section>
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Code</th>
+                <th class="number">Qty</th>
+                <th class="number">Unit price</th>
+                <th class="number">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>${itemRows}</tbody>
+          </table>
+          <section class="totals">
+            <dl>
+              <div class="grand-total"><dt>Total</dt><dd>${escapeHtml(formatMoney(sale.totalCost))}</dd></div>
+              <div><dt>Paid</dt><dd>${escapeHtml(formatMoney(sale.paidAmount))}</dd></div>
+              <div><dt>Balance due</dt><dd>${escapeHtml(formatMoney(sale.dueAmount))}</dd></div>
+              <div><dt>Change</dt><dd>${escapeHtml(formatMoney(sale.changeAmount))}</dd></div>
+            </dl>
+          </section>
+          <footer>Thank you for your purchase!</footer>
+        </body>
+      </html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.setTimeout(() => printWindow.print(), 250);
   };
 
   return (
@@ -189,25 +194,21 @@ export default function SaleIndex() {
           <h1 className="text-2xl font-bold">Sales</h1>
           <p className="text-sm text-base-content/60">Search and review completed sales.</p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={openCreateSale}
-        >
+        <Link to="/sales/new" className="btn btn-primary btn-sm">
           Create new sale
-        </button>
+        </Link>
       </div>
 
-      <SuccessModal
-        open={Boolean(success)}
-        message={success}
-        onClose={() => setSuccess('')}
-      />
       <ErrorModal
         open={Boolean(error)}
         message={error}
         onClose={() => setError('')}
       />
+      {location.state?.createdInvoice && (
+        <div role="status" className="alert alert-success mb-4">
+          Sale {location.state.createdInvoice} created.
+        </div>
+      )}
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <input
@@ -280,12 +281,17 @@ export default function SaleIndex() {
                 <th>Paid</th>
                 <th>Due</th>
                 <th>Status</th>
+                <th className="text-right">Invoice</th>
               </tr>
             </thead>
             <tbody>
               {filteredSales.map((sale) => (
                 <tr key={sale._id}>
-                  <td className="font-medium">{sale.invoiceNumber}</td>
+                  <td className="font-medium">
+                    <Link to={`/sales/${sale._id}`} className="link link-primary">
+                      {sale.invoiceNumber}
+                    </Link>
+                  </td>
                   <td>{formatDateTime(sale.createdAt)}</td>
                   <td>{sale.user?.username || '-'}</td>
                   <td>{sale.customer?.name || 'Walk-in'}</td>
@@ -300,6 +306,16 @@ export default function SaleIndex() {
                       {sale.paymentStatus}
                     </span>
                   </td>
+                  <td className="text-right">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => printInvoice(sale)}
+                      aria-label={`Print invoice ${sale.invoiceNumber}`}
+                    >
+                      Print
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -307,194 +323,6 @@ export default function SaleIndex() {
         </div>
       )}
 
-      {createOpen && (
-        <div className="modal modal-open">
-          <div className="modal-box max-h-[90vh] max-w-3xl overflow-y-auto">
-            <h2 className="text-lg font-bold">Create new sale</h2>
-            {optionsLoading ? (
-              <div className="flex justify-center py-12">
-                <span className="loading loading-spinner loading-lg"></span>
-              </div>
-            ) : (
-              <form onSubmit={handleCreateSale} className="mt-4 space-y-4">
-                <div className="form-control">
-                  <label className="label" htmlFor="sale-customer">
-                    <span className="label-text">Customer</span>
-                  </label>
-                  <select
-                    id="sale-customer"
-                    className="select select-bordered w-full"
-                    value={saleForm.customer}
-                    onChange={(event) =>
-                      setSaleForm((current) => ({ ...current, customer: event.target.value }))
-                    }
-                  >
-                    <option value="">Walk-in customer</option>
-                    {customers.map((customer) => (
-                      <option key={customer._id} value={customer._id}>
-                        {customer.name}{customer.phone ? ` (${customer.phone})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="label-text-alt mt-1 text-base-content/60">
-                    A customer is required if the sale will have a balance due.
-                  </span>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold">Items</h3>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-xs"
-                      onClick={() =>
-                        setSaleForm((current) => ({
-                          ...current,
-                          items: [...current.items, { product: '', quantity: '1' }],
-                        }))
-                      }
-                      disabled={!products.some(
-                        (product) =>
-                          product.currentStock > 0 &&
-                          !saleForm.items.some((item) => item.product === product._id)
-                      )}
-                    >
-                      Add item
-                    </button>
-                  </div>
-
-                  {saleForm.items.map((item, index) => (
-                    <div key={index} className="grid gap-3 rounded-lg border border-base-300 p-3 sm:grid-cols-[1fr_6rem_8rem_auto] sm:items-end">
-                      <div className="form-control">
-                        <label className="label" htmlFor={`sale-product-${index}`}>
-                          <span className="label-text">Product</span>
-                        </label>
-                        <select
-                          id={`sale-product-${index}`}
-                          className="select select-bordered w-full"
-                          value={item.product}
-                          onChange={(event) =>
-                            updateSaleItem(index, { product: event.target.value })
-                          }
-                          required
-                        >
-                          <option value="">Choose a product</option>
-                          {products.map((product) => {
-                            const usedInAnotherRow = saleForm.items.some(
-                              (otherItem, otherIndex) =>
-                                otherIndex !== index && otherItem.product === product._id
-                            );
-                            return (
-                              <option
-                                key={product._id}
-                                value={product._id}
-                                disabled={product.currentStock < 1 || usedInAnotherRow}
-                              >
-                                {product.name} — {formatMoney(product.salePrice)} · stock {product.currentStock}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </div>
-                      <div className="form-control">
-                        <label className="label" htmlFor={`sale-quantity-${index}`}>
-                          <span className="label-text">Quantity</span>
-                        </label>
-                        <input
-                          id={`sale-quantity-${index}`}
-                          type="number"
-                          className="input input-bordered w-full"
-                          min="1"
-                          max={productById.get(item.product)?.currentStock || undefined}
-                          step="1"
-                          value={item.quantity}
-                          onChange={(event) =>
-                            updateSaleItem(index, { quantity: event.target.value })
-                          }
-                          required
-                        />
-                      </div>
-                      <div className="pb-3 text-sm text-base-content/70 sm:text-right">
-                        {formatMoney(
-                          (productById.get(item.product)?.salePrice || 0) *
-                            Number(item.quantity || 0)
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm text-error"
-                        onClick={() =>
-                          setSaleForm((current) => ({
-                            ...current,
-                            items: current.items.filter((_, itemIndex) => itemIndex !== index),
-                          }))
-                        }
-                        disabled={saleForm.items.length === 1}
-                        aria-label={`Remove item ${index + 1}`}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-lg bg-base-200 p-4">
-                    <span className="text-sm text-base-content/60">Sale total</span>
-                    <p className="text-xl font-bold">{formatMoney(saleTotal)}</p>
-                  </div>
-                  <div className="form-control">
-                    <label className="label" htmlFor="sale-paid-amount">
-                      <span className="label-text">Paid amount</span>
-                    </label>
-                    <input
-                      id="sale-paid-amount"
-                      type="number"
-                      className="input input-bordered w-full"
-                      min="0"
-                      step="0.01"
-                      value={saleForm.paidAmount}
-                      onChange={(event) =>
-                        setSaleForm((current) => ({
-                          ...current,
-                          paidAmount: event.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="modal-action">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setCreateOpen(false)}
-                    disabled={savingSale}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={savingSale || !saleForm.items.length}
-                  >
-                    {savingSale && <span className="loading loading-spinner loading-sm"></span>}
-                    Create sale
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-          <button
-            type="button"
-            className="modal-backdrop"
-            onClick={() => !savingSale && setCreateOpen(false)}
-          >
-            close
-          </button>
-        </div>
-      )}
     </div>
   );
 }
