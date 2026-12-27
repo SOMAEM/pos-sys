@@ -77,6 +77,7 @@ teach-project/
   - `/sales/:id`
 - Admin-only routes:
   - `/inventory`
+  - `/users`
   - `/suppliers`
   - `/purchases`
   - `/purchases/new`
@@ -93,6 +94,7 @@ The `AdminLayout` combines:
 - and a React Router `<Outlet />` for page content.
 
 Admin-only navigation is controlled by the authenticated user's role.
+The admin Users page can create accounts and update user profiles and roles.
 
 ### Backend
 
