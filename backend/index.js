@@ -43,7 +43,7 @@ app.use('/api/reports', reportRoute);
 app.use('/public', express.static('public'));
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok' });
+  res.status(200).json({ status: 'health' });
 });
 app.get('/', (req, res) => {
   res.send('Welcome to the API');
